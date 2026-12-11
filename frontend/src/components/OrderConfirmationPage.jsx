@@ -33,15 +33,15 @@ export default function OrderConfirmationPage({
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold">
                   <BoltIcon className="h-3.5 w-3.5" />
-                  Kafka Event Confirmed
+                  Order Saved
                 </span>
                 <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
                   Thank you, {customer.fullName}!
                 </h1>
                 <p className="mt-1 text-sm text-emerald-50">
                   {orders.length === 1
-                    ? 'Your order has been published to the Kafka orders topic.'
-                    : `All ${orders.length} line-item orders have been published to the Kafka orders topic.`}
+                    ? 'Your order has been saved in PostgreSQL and queued in the outbox for processing.'
+                    : `All ${orders.length} line-item orders have been saved in PostgreSQL and queued in the outbox for processing.`}
                 </p>
               </div>
             </div>
@@ -100,52 +100,71 @@ export default function OrderConfirmationPage({
           </div>
         </div>
 
-        {/* Published Kafka Order Events */}
+        {/* Confirmed Orders */}
         <div className="px-6 py-6 sm:px-8">
           <h2 className="text-base font-bold text-slate-900">
-            Published Order Events ({orders.length})
+            Order Details ({orders.length})
           </h2>
 
           <ul className="mt-4 space-y-3">
-            {orders.map((order) => (
-              <li
-                key={order.event_id}
-                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-2xl">
-                    {order.icon || '📦'}
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
-                        {order.order_id}
-                      </span>
-                      <span className="text-sm font-bold text-slate-900">
-                        {order.product}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Qty: <strong className="text-slate-700">{order.quantity}</strong>{' '}
-                      × {formatINR(order.price)} · Published{' '}
-                      {formatTimestamp(order.created_at)}
-                    </p>
-                    <p className="mt-1 font-mono text-[11px] text-slate-400 break-all">
-                      event_id: {order.event_id}
-                    </p>
-                  </div>
-                </div>
+            {orders.map((order) => {
+              const unitPrice =
+                typeof order.price === 'number'
+                  ? order.price
+                  : order.quantity
+                    ? order.total / order.quantity
+                    : 0
 
-                <div className="text-left sm:text-right shrink-0">
-                  <div className="text-base font-extrabold text-slate-900">
-                    {formatINR(order.total)}
+              return (
+                <li
+                  key={order.order_id || order.event_id}
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-2xl">
+                      {order.icon || '📦'}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                          {order.order_id}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">
+                          {order.product}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Qty:{' '}
+                        <strong className="text-slate-700">
+                          {order.quantity}
+                        </strong>{' '}
+                        × {formatINR(unitPrice)} · Placed{' '}
+                        {formatTimestamp(order.created_at)}
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] text-slate-400 break-all">
+                        event_id: {order.event_id}
+                      </p>
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11px] font-medium text-emerald-600">
-                    Topic: orders
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="text-base font-extrabold text-slate-900">
+                      {formatINR(order.total)}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:justify-end">
+                      <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold capitalize text-emerald-700">
+                        Status: {order.status || 'processed'}
+                      </span>
+                      {order.event_status && (
+                        <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+                          Outbox: {order.event_status}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
 
           {/* Action */}

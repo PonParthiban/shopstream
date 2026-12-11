@@ -159,6 +159,14 @@ export default function CartDrawer({
                         <p className="mt-0.5 text-xs text-slate-500">
                           {formatINR(item.price)} each
                         </p>
+                        {typeof item.stock === 'number' &&
+                          item.quantity > item.stock && (
+                            <p className="mt-1 text-xs font-medium text-amber-700">
+                              {item.stock === 0
+                                ? 'Currently out of stock'
+                                : `Only ${item.stock} available in stock`}
+                            </p>
+                          )}
                       </div>
 
                       <button

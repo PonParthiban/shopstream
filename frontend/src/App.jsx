@@ -7,9 +7,8 @@ import { CheckCircleIcon } from './components/Icons'
 import Navbar from './components/Navbar'
 import OrderConfirmationPage from './components/OrderConfirmationPage'
 import ProductCatalog from './components/ProductCatalog'
-import { PRODUCTS } from './data/products'
 import { useCart } from './hooks/useCart'
-import { checkApiHealth } from './services/ordersApi'
+import { checkApiHealth, fetchProducts } from './services/ordersApi'
 
 export default function App() {
   const [view, setView] = useState('store') // 'store' | 'checkout' | 'confirmation'
@@ -20,6 +19,9 @@ export default function App() {
   const [confirmation, setConfirmation] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
   const [apiHealthy, setApiHealthy] = useState(null)
+  const [products, setProducts] = useState([])
+  const [productsLoading, setProductsLoading] = useState(true)
+  const [productsError, setProductsError] = useState('')
 
   const {
     items,
@@ -27,10 +29,54 @@ export default function App() {
     incrementItem,
     decrementItem,
     removeItem,
+    removeItemsByIds,
+    syncWithProducts,
     clearCart,
     getItemQuantity,
     summary,
   } = useCart()
+
+  const loadProducts = useCallback(async () => {
+    setProductsLoading(true)
+    setProductsError('')
+    try {
+      const fetched = await fetchProducts()
+      setProducts(fetched)
+      syncWithProducts(fetched)
+    } catch (error) {
+      setProductsError(
+        error?.message || 'Unable to load products from the ShopStream API.'
+      )
+    } finally {
+      setProductsLoading(false)
+    }
+  }, [syncWithProducts])
+
+  useEffect(() => {
+    let active = true
+
+    fetchProducts()
+      .then((fetched) => {
+        if (!active) return
+        setProducts(fetched)
+        syncWithProducts(fetched)
+      })
+      .catch((error) => {
+        if (!active) return
+        setProductsError(
+          error?.message || 'Unable to load products from the ShopStream API.'
+        )
+      })
+      .finally(() => {
+        if (active) {
+          setProductsLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [syncWithProducts])
 
   // Poll FastAPI health status cleanly on mount
   useEffect(() => {
@@ -96,9 +142,18 @@ export default function App() {
       setConfirmation(orderResult)
       clearCart()
       setView('confirmation')
+      loadProducts()
       window.scrollTo({ top: 0, behavior: 'smooth' })
     },
-    [clearCart]
+    [clearCart, loadProducts]
+  )
+
+  const handlePartialOrderSuccess = useCallback(
+    (confirmedProductIds) => {
+      removeItemsByIds(confirmedProductIds)
+      loadProducts()
+    },
+    [removeItemsByIds, loadProducts]
   )
 
   return (
@@ -118,7 +173,10 @@ export default function App() {
           <>
             <HeroSection onExploreClick={handleExploreClick} />
             <ProductCatalog
-              products={PRODUCTS}
+              products={products}
+              isLoading={productsLoading}
+              error={productsError}
+              onRetry={loadProducts}
               search={search}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
@@ -142,6 +200,8 @@ export default function App() {
             onRemove={removeItem}
             onBackToStore={handleNavigateHome}
             onOrderSuccess={handleOrderSuccess}
+            onPartialOrderSuccess={handlePartialOrderSuccess}
+            onRefreshProducts={loadProducts}
           />
         )}
 

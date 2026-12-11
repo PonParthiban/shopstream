@@ -9,16 +9,32 @@ export default function ProductCard({
   onDecrement,
 }) {
   const discountPercent = getDiscountPercent(product.price, product.originalPrice)
+  const hasStockField = typeof product.stock === 'number'
+  const isOutOfStock = hasStockField && product.stock <= 0
+  const isLowStock = hasStockField && product.stock > 0 && product.stock <= 5
+  const topBadge = isOutOfStock
+    ? 'Out of Stock'
+    : isLowStock
+      ? `Only ${product.stock} left`
+      : product.badge
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-xl hover:shadow-slate-200/60">
       {/* Product Visual */}
       <div
-        className={`relative flex h-48 items-center justify-center bg-gradient-to-br ${product.gradient} p-6`}
+        className={`relative flex h-48 items-center justify-center bg-gradient-to-br ${product.gradient} p-6 ${isOutOfStock ? 'opacity-75' : ''}`}
       >
-        {product.badge && (
-          <span className="absolute left-3.5 top-3.5 rounded-full bg-slate-900/85 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
-            {product.badge}
+        {topBadge && (
+          <span
+            className={`absolute left-3.5 top-3.5 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm ${
+              isOutOfStock
+                ? 'bg-rose-600/90'
+                : isLowStock
+                  ? 'bg-amber-600/90'
+                  : 'bg-slate-900/85'
+            }`}
+          >
+            {topBadge}
           </span>
         )}
 
@@ -44,10 +60,30 @@ export default function ProductCard({
             {product.category}
           </span>
 
-          <div className="flex items-center gap-1 text-xs font-medium text-slate-600">
-            <StarIcon className="h-3.5 w-3.5 text-amber-400" />
-            <span className="font-semibold text-slate-800">{product.rating}</span>
-            <span className="text-slate-400">({product.reviews})</span>
+          <div className="flex items-center gap-2 text-xs font-medium">
+            {product.rating !== null && product.rating !== undefined && (
+              <div className="flex items-center gap-1 text-slate-600">
+                <StarIcon className="h-3.5 w-3.5 text-amber-400" />
+                <span className="font-semibold text-slate-800">{product.rating}</span>
+                {product.reviews !== null && product.reviews !== undefined && (
+                  <span className="text-slate-400">({product.reviews})</span>
+                )}
+              </div>
+            )}
+
+            {hasStockField && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  isOutOfStock
+                    ? 'bg-rose-50 text-rose-700'
+                    : isLowStock
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {isOutOfStock ? 'Out of stock' : `${product.stock} in stock`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -60,16 +96,18 @@ export default function ProductCard({
         </p>
 
         {/* Specs tags */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {product.specs.map((spec) => (
-            <span
-              key={spec}
-              className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-            >
-              {spec}
-            </span>
-          ))}
-        </div>
+        {Array.isArray(product.specs) && product.specs.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {product.specs.map((spec) => (
+              <span
+                key={spec}
+                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+              >
+                {spec}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Price + Action */}
         <div className="mt-auto flex items-end justify-between gap-3 pt-5">
@@ -110,10 +148,15 @@ export default function ProductCard({
             <button
               type="button"
               onClick={() => onAddToCart(product)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.98]"
+              disabled={isOutOfStock}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition ${
+                isOutOfStock
+                  ? 'cursor-not-allowed bg-slate-200 text-slate-500 shadow-none'
+                  : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98]'
+              }`}
             >
-              <PlusIcon className="h-4 w-4" />
-              <span>Add</span>
+              {!isOutOfStock && <PlusIcon className="h-4 w-4" />}
+              <span>{isOutOfStock ? 'Out of Stock' : 'Add'}</span>
             </button>
           )}
         </div>

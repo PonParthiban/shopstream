@@ -53,11 +53,15 @@ export default function CheckoutPage({
   onRemove,
   onBackToStore,
   onOrderSuccess,
+  onPartialOrderSuccess,
+  onRefreshProducts,
 }) {
   const [form, setForm] = useState(INITIAL_FORM)
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const [failedDetails, setFailedDetails] = useState([])
+  const [partialOrders, setPartialOrders] = useState([])
 
   const handleFieldChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -69,6 +73,8 @@ export default function CheckoutPage({
   const handleSubmit = async (event) => {
     event.preventDefault()
     setSubmitError('')
+    setFailedDetails([])
+    setPartialOrders([])
 
     if (items.length === 0) {
       setSubmitError('Your cart is empty. Add products before placing an order.')
@@ -83,15 +89,39 @@ export default function CheckoutPage({
 
     setIsSubmitting(true)
     try {
-      const confirmedOrders = await submitCartOrders(items)
-      onOrderSuccess({
-        customer: { ...form },
-        orders: confirmedOrders,
-        totals: { ...summary },
-      })
+      const { confirmedOrders, failedItems } = await submitCartOrders(items)
+
+      if (failedItems.length === 0) {
+        onOrderSuccess({
+          customer: { ...form },
+          orders: confirmedOrders,
+          totals: { ...summary },
+        })
+        return
+      }
+
+      setFailedDetails(failedItems)
+
+      if (confirmedOrders.length > 0) {
+        setPartialOrders(confirmedOrders)
+        onPartialOrderSuccess?.(confirmedOrders.map((order) => order.product_id))
+        setSubmitError(
+          `${confirmedOrders.length} item(s) were ordered, but ${failedItems.length} item(s) could not be placed. Review the errors below before retrying.`
+        )
+      } else {
+        onRefreshProducts?.()
+        const hasStockIssue = failedItems.some((entry) =>
+          entry.error.toLowerCase().includes('stock')
+        )
+        setSubmitError(
+          hasStockIssue
+            ? 'One or more items have insufficient stock. Adjust quantities and try again.'
+            : failedItems[0]?.error || 'Could not place your order. Please try again.'
+        )
+      }
     } catch (error) {
       setSubmitError(
-        error?.message || 'Could not submit your order to Kafka. Please try again.'
+        error?.message || 'Could not submit your order. Please try again.'
       )
     } finally {
       setIsSubmitting(false)
@@ -141,7 +171,7 @@ export default function CheckoutPage({
             Checkout
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Complete your shipping details to publish your order to the ShopStream Kafka topic.
+            Complete your shipping details to place your order with ShopStream.
           </p>
         </div>
       </div>
@@ -151,8 +181,37 @@ export default function CheckoutPage({
           role="alert"
           className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800"
         >
-          <p className="font-semibold">Order Submission Failed</p>
+          <p className="font-semibold">
+            {partialOrders.length > 0
+              ? 'Partial Order Placed — Action Needed'
+              : 'Order Submission Failed'}
+          </p>
           <p className="mt-1">{submitError}</p>
+
+          {failedDetails.length > 0 && (
+            <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs text-rose-700">
+              {failedDetails.map((failure) => (
+                <li key={failure.item.id}>
+                  <span className="font-semibold">{failure.item.name}</span> (Qty:{' '}
+                  {failure.item.quantity}): {failure.error}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {partialOrders.length > 0 && (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+              <p className="font-semibold">Already placed and removed from cart:</p>
+              <ul className="mt-1 space-y-0.5">
+                {partialOrders.map((order) => (
+                  <li key={order.order_id}>
+                    <span className="font-mono font-bold">{order.order_id}</span> —{' '}
+                    {order.product} (Qty: {order.quantity}, Status: {order.status})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -402,6 +461,14 @@ export default function CheckoutPage({
                     <p className="text-xs text-slate-500">
                       {formatINR(item.price)} each
                     </p>
+                    {typeof item.stock === 'number' &&
+                      item.quantity > item.stock && (
+                        <p className="mt-0.5 text-xs font-medium text-amber-700">
+                          {item.stock === 0
+                            ? 'Out of stock'
+                            : `Only ${item.stock} left in stock`}
+                        </p>
+                      )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -475,14 +542,14 @@ export default function CheckoutPage({
               <BoltIcon className="h-4 w-4" />
               <span>
                 {isSubmitting
-                  ? 'Publishing Order to Kafka...'
+                  ? 'Placing Order...'
                   : `Place Order · ${formatINR(summary.total)}`}
               </span>
             </button>
 
             <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-500">
               <ShieldCheckIcon className="h-4 w-4 text-emerald-600" />
-              <span>Published reliably via FastAPI &amp; Redpanda</span>
+              <span>Saved transactionally via FastAPI &amp; PostgreSQL Outbox</span>
             </div>
           </div>
         </aside>

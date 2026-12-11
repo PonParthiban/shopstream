@@ -13,7 +13,9 @@ function loadInitialCart() {
     return parsed.filter(
       (item) =>
         item &&
-        typeof item.id === 'string' &&
+        typeof item.id === 'number' &&
+        Number.isInteger(item.id) &&
+        item.id > 0 &&
         typeof item.name === 'string' &&
         typeof item.price === 'number' &&
         typeof item.quantity === 'number' &&
@@ -39,12 +41,15 @@ export function useCart() {
   }, [items])
 
   const addItem = useCallback((product, quantityToAdd = 1) => {
+    if (typeof product.stock === 'number' && product.stock <= 0) {
+      return
+    }
     setItems((prev) => {
       const existing = prev.find((item) => item.id === product.id)
       if (existing) {
         return prev.map((item) =>
           item.id === product.id
-            ? { ...item, quantity: item.quantity + quantityToAdd }
+            ? { ...product, ...item, quantity: item.quantity + quantityToAdd }
             : item
         )
       }
@@ -83,6 +88,31 @@ export function useCart() {
 
   const removeItem = useCallback((productId) => {
     setItems((prev) => prev.filter((item) => item.id !== productId))
+  }, [])
+
+  const removeItemsByIds = useCallback((productIds) => {
+    const idSet = new Set(productIds)
+    setItems((prev) => prev.filter((item) => !idSet.has(item.id)))
+  }, [])
+
+  const syncWithProducts = useCallback((latestProducts) => {
+    if (!Array.isArray(latestProducts) || latestProducts.length === 0) return
+    const productMap = new Map(latestProducts.map((p) => [p.id, p]))
+    setItems((prev) =>
+      prev.map((item) => {
+        const latest = productMap.get(item.id)
+        if (!latest) return item
+        return {
+          ...item,
+          name: latest.name,
+          price: latest.price,
+          stock: latest.stock,
+          category: latest.category,
+          icon: latest.icon,
+          gradient: latest.gradient,
+        }
+      })
+    )
   }, [])
 
   const clearCart = useCallback(() => {
@@ -130,6 +160,8 @@ export function useCart() {
     incrementItem,
     decrementItem,
     removeItem,
+    removeItemsByIds,
+    syncWithProducts,
     clearCart,
     getItemQuantity,
     summary,

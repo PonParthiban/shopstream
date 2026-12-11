@@ -1,16 +1,52 @@
 import { useMemo } from 'react'
-import { CATEGORIES } from '../data/products'
 import ProductCard from './ProductCard'
 
 const SORT_OPTIONS = [
   { value: 'featured', label: 'Featured' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
-  { value: 'rating', label: 'Top Rated' },
+  { value: 'name-asc', label: 'Name: A to Z' },
+  { value: 'stock-desc', label: 'In Stock First' },
 ]
+
+function ProductSkeletonGrid() {
+  return (
+    <div
+      className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+      aria-label="Loading products"
+    >
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div
+          key={index}
+          className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white animate-pulse"
+        >
+          <div className="h-48 bg-slate-200/80" />
+          <div className="flex flex-1 flex-col p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-20 rounded bg-slate-200" />
+              <div className="h-4 w-16 rounded-full bg-slate-200" />
+            </div>
+            <div className="h-5 w-3/4 rounded bg-slate-200" />
+            <div className="space-y-1.5">
+              <div className="h-3.5 w-full rounded bg-slate-100" />
+              <div className="h-3.5 w-5/6 rounded bg-slate-100" />
+            </div>
+            <div className="mt-auto flex items-center justify-between pt-4">
+              <div className="h-6 w-24 rounded bg-slate-200" />
+              <div className="h-10 w-20 rounded-xl bg-slate-200" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export default function ProductCatalog({
   products,
+  isLoading,
+  error,
+  onRetry,
   search,
   selectedCategory,
   onSelectCategory,
@@ -22,12 +58,23 @@ export default function ProductCatalog({
   onIncrement,
   onDecrement,
 }) {
+  const categories = useMemo(() => {
+    const unique = Array.from(
+      new Set(products.map((product) => product.category).filter(Boolean))
+    )
+    return ['All', ...unique]
+  }, [products])
+
+  const activeCategory = categories.includes(selectedCategory)
+    ? selectedCategory
+    : 'All'
+
   const filteredAndSorted = useMemo(() => {
     const query = search.trim().toLowerCase()
 
     const filtered = products.filter((product) => {
       const matchesCategory =
-        selectedCategory === 'All' || product.category === selectedCategory
+        activeCategory === 'All' || product.category === activeCategory
 
       if (!matchesCategory) return false
       if (!query) return true
@@ -36,7 +83,8 @@ export default function ProductCatalog({
         product.name.toLowerCase().includes(query) ||
         product.category.toLowerCase().includes(query) ||
         product.description.toLowerCase().includes(query) ||
-        product.specs.some((spec) => spec.toLowerCase().includes(query))
+        (Array.isArray(product.specs) &&
+          product.specs.some((spec) => spec.toLowerCase().includes(query)))
       )
     })
 
@@ -45,12 +93,14 @@ export default function ProductCatalog({
       sorted.sort((a, b) => a.price - b.price)
     } else if (sortBy === 'price-desc') {
       sorted.sort((a, b) => b.price - a.price)
-    } else if (sortBy === 'rating') {
-      sorted.sort((a, b) => b.rating - a.rating)
+    } else if (sortBy === 'name-asc') {
+      sorted.sort((a, b) => a.name.localeCompare(b.name))
+    } else if (sortBy === 'stock-desc') {
+      sorted.sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0))
     }
 
     return sorted
-  }, [products, search, selectedCategory, sortBy])
+  }, [products, search, activeCategory, sortBy])
 
   return (
     <main
@@ -64,8 +114,11 @@ export default function ProductCatalog({
             Featured Products
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Showing {filteredAndSorted.length} of {products.length} products
-            {search.trim() ? ` for "${search.trim()}"` : ''}
+            {isLoading && products.length === 0
+              ? 'Loading products from ShopStream backend...'
+              : `Showing ${filteredAndSorted.length} of ${products.length} products${
+                  search.trim() ? ` for "${search.trim()}"` : ''
+                }`}
           </p>
         </div>
 
@@ -76,8 +129,8 @@ export default function ProductCatalog({
             role="tablist"
             aria-label="Product categories"
           >
-            {CATEGORIES.map((category) => {
-              const active = selectedCategory === category
+            {categories.map((category) => {
+              const active = activeCategory === category
               return (
                 <button
                   key={category}
@@ -121,8 +174,66 @@ export default function ProductCatalog({
         </div>
       </div>
 
-      {/* Product Grid */}
-      {filteredAndSorted.length > 0 ? (
+      {/* Background refresh warning if products already exist */}
+      {error && products.length > 0 && (
+        <div
+          role="alert"
+          className="mt-6 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>Unable to refresh latest catalog: {error}</span>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="shrink-0 self-start rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-800 sm:self-auto"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading / Error / Product Grid */}
+      {isLoading && products.length === 0 ? (
+        <ProductSkeletonGrid />
+      ) : error && products.length === 0 ? (
+        <div
+          role="alert"
+          className="mt-10 rounded-2xl border border-rose-200 bg-rose-50 px-6 py-12 text-center"
+        >
+          <p className="text-3xl" aria-hidden="true">
+            ⚠️
+          </p>
+          <h3 className="mt-3 text-lg font-semibold text-rose-900">
+            Failed to Load Products
+          </h3>
+          <p className="mx-auto mt-1 max-w-md text-sm text-rose-700">{error}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-5 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700"
+          >
+            Retry Loading Products
+          </button>
+        </div>
+      ) : products.length === 0 ? (
+        <div className="mt-10 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+          <p className="text-3xl" aria-hidden="true">
+            📦
+          </p>
+          <h3 className="mt-3 text-lg font-semibold text-slate-900">
+            No products available yet
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            The backend catalog returned no products. Add products in FastAPI or refresh to check again.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          >
+            Refresh Catalog
+          </button>
+        </div>
+      ) : filteredAndSorted.length > 0 ? (
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filteredAndSorted.map((product) => (
             <ProductCard
