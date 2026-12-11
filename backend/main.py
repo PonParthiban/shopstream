@@ -35,6 +35,26 @@ class ProductCreate(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: str
+    description: str | None = Field(default=None, max_length=300)
+
+
+class OrderTrackingHistoryItem(BaseModel):
+    id: int
+    status: str
+    description: str
+    timestamp: str
+
+
+class OrderTrackingResponse(BaseModel):
+    order_id: str
+    product_id: int | None = None
+    product: str
+    quantity: int
+    total: float
+    current_status: str
+    created_at: str
+    estimated_delivery_date: str | None = None
+    history: list[OrderTrackingHistoryItem]
 
 
 # Home
@@ -198,7 +218,8 @@ def create_order(
         product_name = product.name
         product_price = product.price
         total = product_price * order.quantity
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_now = datetime.now(timezone.utc)
+        created_at = created_now.isoformat()
 
         # Atomically deduct stock
         stock_result = db.execute(
@@ -232,6 +253,16 @@ def create_order(
         )
 
         db.add(new_order)
+        db.flush()
+
+        # Record initial status history in the same transaction
+        initial_history = models.OrderStatusHistory(
+            order_id=new_order.id,
+            status=new_order.status,
+            description="Order placed and stock reserved",
+            created_at=created_now,
+        )
+        db.add(initial_history)
 
         # Create outbox event
         event_payload = {
@@ -315,6 +346,30 @@ def get_order(
     return order
 
 
+ALLOWED_ORDER_STATUSES = {
+    "processed",
+    "shipped",
+    "delivered",
+    "cancelled",
+}
+
+VALID_STATUS_TRANSITIONS = {
+    "processed": {"shipped", "cancelled"},
+    "shipped": {"delivered", "cancelled"},
+    "delivered": set(),
+    "cancelled": set(),
+    "rejected": set(),
+}
+
+STATUS_DESCRIPTIONS = {
+    "processed": "Order placed and stock reserved",
+    "shipped": "Order dispatched for delivery",
+    "delivered": "Order delivered to customer",
+    "cancelled": "Order cancelled",
+    "rejected": "Order rejected due to insufficient stock",
+}
+
+
 # Update order status
 
 @app.patch("/orders/{order_id}/status")
@@ -323,17 +378,15 @@ def update_order_status(
     status_data: OrderStatusUpdate,
     db: Session = Depends(get_db)
 ):
-    allowed_statuses = [
-        "processed",
-        "shipped",
-        "delivered",
-        "cancelled"
-    ]
+    target_status = status_data.status.strip().lower()
 
-    if status_data.status not in allowed_statuses:
+    if target_status not in ALLOWED_ORDER_STATUSES:
         raise HTTPException(
             status_code=400,
-            detail="Invalid order status"
+            detail=(
+                f"Invalid order status '{status_data.status}'. "
+                "Allowed statuses: processed, shipped, delivered, cancelled."
+            )
         )
 
     order = db.query(models.Order).filter(
@@ -346,16 +399,125 @@ def update_order_status(
             detail="Order not found"
         )
 
-    order.status = status_data.status
+    current_status = (order.status or "processed").strip().lower()
 
-    db.commit()
-    db.refresh(order)
+    if current_status == target_status:
+        return {
+            "message": f"Order status is already '{target_status}'",
+            "order_id": order.order_id,
+            "status": order.status,
+            "changed": False,
+        }
 
-    return {
-        "message": "Order status updated successfully",
-        "order_id": order.order_id,
-        "status": order.status
-    }
+    allowed_next = VALID_STATUS_TRANSITIONS.get(current_status, set())
+    if target_status not in allowed_next:
+        allowed_label = ", ".join(sorted(allowed_next)) if allowed_next else "none (terminal status)"
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Invalid status transition from '{current_status}' to '{target_status}'. "
+                f"Allowed next statuses: {allowed_label}."
+            )
+        )
+
+    custom_description = (
+        status_data.description.strip()
+        if isinstance(status_data.description, str) and status_data.description.strip()
+        else None
+    )
+    history_description = custom_description or STATUS_DESCRIPTIONS.get(
+        target_status,
+        f"Order status updated to {target_status}",
+    )
+
+    try:
+        order.status = target_status
+        history_entry = models.OrderStatusHistory(
+            order_id=order.id,
+            status=target_status,
+            description=history_description,
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(history_entry)
+        db.commit()
+        db.refresh(order)
+
+        return {
+            "message": "Order status updated successfully",
+            "order_id": order.order_id,
+            "status": order.status,
+            "changed": True,
+        }
+    except Exception as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+
+
+# Get chronological tracking history for one order
+
+@app.get("/orders/{order_id}/tracking", response_model=OrderTrackingResponse)
+def get_order_tracking(
+    order_id: str,
+    db: Session = Depends(get_db)
+):
+    order = db.query(models.Order).filter(
+        models.Order.order_id == order_id
+    ).first()
+
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+
+    history_rows = (
+        db.query(models.OrderStatusHistory)
+        .filter(models.OrderStatusHistory.order_id == order.id)
+        .order_by(
+            models.OrderStatusHistory.created_at.asc(),
+            models.OrderStatusHistory.id.asc(),
+        )
+        .all()
+    )
+
+    if history_rows:
+        history = [
+            OrderTrackingHistoryItem(
+                id=row.id,
+                status=row.status,
+                description=row.description,
+                timestamp=row.created_at.isoformat(),
+            )
+            for row in history_rows
+        ]
+    else:
+        current_status = (order.status or "processed").strip().lower()
+        history = [
+            OrderTrackingHistoryItem(
+                id=0,
+                status=current_status,
+                description=STATUS_DESCRIPTIONS.get(
+                    current_status,
+                    f"Order status recorded as {current_status}",
+                ),
+                timestamp=order.created_at,
+            )
+        ]
+
+    return OrderTrackingResponse(
+        order_id=order.order_id,
+        product_id=order.product_id,
+        product=order.product,
+        quantity=order.quantity,
+        total=order.total,
+        current_status=order.status,
+        created_at=order.created_at,
+        estimated_delivery_date=None,
+        history=history,
+    )
 
 
 # Notifications

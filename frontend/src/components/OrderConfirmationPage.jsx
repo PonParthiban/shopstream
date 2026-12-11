@@ -20,6 +20,7 @@ export default function OrderConfirmationPage({
   confirmation,
   onContinueShopping,
   onViewOrderHistory,
+  onTrackOrder,
 }) {
   if (!confirmation) return null
 
@@ -174,6 +175,15 @@ export default function OrderConfirmationPage({
                         <Badge variant="neutral" className="capitalize">
                           Outbox: {order.event_status}
                         </Badge>
+                      )}
+                      {order.order_id && onTrackOrder && (
+                        <button
+                          type="button"
+                          onClick={() => onTrackOrder(order.order_id)}
+                          className="ml-1 text-xs font-semibold text-[var(--accent-highlight)] hover:underline"
+                        >
+                          Track Order
+                        </button>
                       )}
                     </div>
                   </div>

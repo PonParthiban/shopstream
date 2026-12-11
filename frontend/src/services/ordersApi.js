@@ -255,3 +255,10 @@ export async function fetchOrders() {
 export async function fetchOrderById(orderId) {
   return requestJson(`/orders/${encodeURIComponent(orderId)}`)
 }
+
+/**
+ * Fetch chronological tracking history for an order (GET /orders/{order_id}/tracking).
+ */
+export async function fetchOrderTracking(orderId) {
+  return requestJson(`/orders/${encodeURIComponent(orderId)}/tracking`)
+}

@@ -25,15 +25,23 @@ function parseHashRoute() {
   const hash = window.location.hash || '#/'
   const productMatch = hash.match(/^#\/product\/(\d+)/)
   if (productMatch) {
-    return { view: 'product', productId: Number(productMatch[1]) }
+    return { view: 'product', productId: Number(productMatch[1]), orderId: null }
+  }
+  const orderMatch = hash.match(/^#\/orders\/([^/?#]+)/)
+  if (orderMatch) {
+    return {
+      view: 'orders',
+      productId: null,
+      orderId: decodeURIComponent(orderMatch[1]),
+    }
   }
   if (hash.startsWith('#/orders')) {
-    return { view: 'orders', productId: null }
+    return { view: 'orders', productId: null, orderId: null }
   }
   if (hash.startsWith('#/checkout')) {
-    return { view: 'checkout', productId: null }
+    return { view: 'checkout', productId: null, orderId: null }
   }
-  return { view: 'store', productId: null }
+  return { view: 'store', productId: null, orderId: null }
 }
 
 export default function App() {
@@ -42,6 +50,7 @@ export default function App() {
   const [selectedProductId, setSelectedProductId] = useState(
     initialRoute.productId
   )
+  const [selectedOrderId, setSelectedOrderId] = useState(initialRoute.orderId)
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [sortBy, setSortBy] = useState('featured')
@@ -175,6 +184,7 @@ export default function App() {
       }
       setView(next.view)
       setSelectedProductId(next.productId)
+      setSelectedOrderId(next.orderId)
     }
 
     window.addEventListener('hashchange', handleHashChange)
@@ -333,10 +343,21 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
-  const handleNavigateOrders = useCallback(() => {
+  const handleNavigateOrders = useCallback((orderId = null) => {
+    const cleanId = typeof orderId === 'string' && orderId.trim() ? orderId.trim() : null
+    setSelectedOrderId(cleanId)
     setView('orders')
-    window.location.hash = '#/orders'
+    window.location.hash = cleanId
+      ? `#/orders/${encodeURIComponent(cleanId)}`
+      : '#/orders'
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  const handleSelectOrderId = useCallback((orderId) => {
+    setSelectedOrderId(orderId)
+    window.location.hash = orderId
+      ? `#/orders/${encodeURIComponent(orderId)}`
+      : '#/orders'
   }, [])
 
   const handleOrderSuccess = useCallback(
@@ -501,12 +522,17 @@ export default function App() {
           <OrderConfirmationPage
             confirmation={confirmation}
             onContinueShopping={handleNavigateHome}
-            onViewOrderHistory={handleNavigateOrders}
+            onViewOrderHistory={() => handleNavigateOrders()}
+            onTrackOrder={(orderId) => handleNavigateOrders(orderId)}
           />
         )}
 
         {view === 'orders' && (
-          <OrderHistoryPage onBackToStore={handleNavigateHome} />
+          <OrderHistoryPage
+            initialOrderId={selectedOrderId}
+            onSelectOrderId={handleSelectOrderId}
+            onBackToStore={handleNavigateHome}
+          />
         )}
       </div>
 

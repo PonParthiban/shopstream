@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     text,
 )
+from sqlalchemy.orm import relationship
 
 from database import Base
 
@@ -48,6 +49,37 @@ class Order(Base):
 
     status = Column(String(30), default="processed")
     created_at = Column(String(100), nullable=False)
+
+    status_history = relationship(
+        "OrderStatusHistory",
+        back_populates="order",
+        order_by="OrderStatusHistory.created_at.asc(), OrderStatusHistory.id.asc()",
+        cascade="all, delete-orphan",
+    )
+
+
+class OrderStatusHistory(Base):
+    __tablename__ = "order_status_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    status = Column(String(30), nullable=False)
+    description = Column(String(300), nullable=False)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    order = relationship("Order", back_populates="status_history")
 
 
 class OutboxEvent(Base):
