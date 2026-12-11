@@ -52,6 +52,22 @@ services:
     depends_on:
       - redpanda
 
+  postgres:
+    image: postgres:18
+    container_name: shopstream-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: shopstream
+      POSTGRES_PASSWORD: shopstream_dev
+      POSTGRES_DB: shopstream
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
 volumes:
   redpanda_data:
-colima status
+  postgres_data:
