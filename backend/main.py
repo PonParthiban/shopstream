@@ -27,6 +27,7 @@ producer = Producer({
 
 
 # Pydantic schemas
+
 class OrderRequest(BaseModel):
     product: str
     price: float = Field(gt=0)
@@ -39,6 +40,10 @@ class ProductCreate(BaseModel):
     price: float = Field(gt=0)
     stock: int = Field(ge=0)
     category: str | None = None
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
 
 
 # Home
@@ -90,9 +95,7 @@ def create_product(
 # Get all products
 @app.get("/products")
 def get_products(db: Session = Depends(get_db)):
-    products = db.query(models.Product).all()
-
-    return products
+    return db.query(models.Product).all()
 
 
 # Get one product
@@ -221,3 +224,74 @@ def create_order(order: OrderRequest):
             status_code=500,
             detail=str(error)
         )
+
+
+# Get all orders from PostgreSQL
+@app.get("/orders")
+def get_orders(db: Session = Depends(get_db)):
+    orders = db.query(models.Order).order_by(
+        models.Order.id.desc()
+    ).all()
+
+    return orders
+
+
+# Get one order by Order ID
+@app.get("/orders/{order_id}")
+def get_order(
+    order_id: str,
+    db: Session = Depends(get_db)
+):
+    order = db.query(models.Order).filter(
+        models.Order.order_id == order_id
+    ).first()
+
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+
+    return order
+
+
+# Update order status
+@app.patch("/orders/{order_id}/status")
+def update_order_status(
+    order_id: str,
+    status_data: OrderStatusUpdate,
+    db: Session = Depends(get_db)
+):
+    allowed_statuses = [
+        "processed",
+        "shipped",
+        "delivered",
+        "cancelled"
+    ]
+
+    if status_data.status not in allowed_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status"
+        )
+
+    order = db.query(models.Order).filter(
+        models.Order.order_id == order_id
+    ).first()
+
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+
+    order.status = status_data.status
+
+    db.commit()
+    db.refresh(order)
+
+    return {
+        "message": "Order status updated successfully",
+        "order_id": order.order_id,
+        "status": order.status
+    }
