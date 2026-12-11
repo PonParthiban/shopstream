@@ -24,7 +24,8 @@ order = {
     "product": "Laptop",
     "price": 55000,
     "quantity": 1,
-    "created_at": datetime.now(timezone.utc).isoformat()
+    "created_at": datetime.now(timezone.utc).isoformat(),
+    "sent_at": time.time_ns()
 }
 
 
@@ -46,6 +47,8 @@ order_json = json.dumps(order)
 # 6. Send message to Kafka
 start_time = time.perf_counter()
 
+
+
 producer.produce(
     topic="orders",
     key=order["order_id"],
@@ -53,10 +56,13 @@ producer.produce(
     callback=delivery_report
 )
 
+
+
 # 7. Process delivery reports and wait for delivery
 remaining = producer.flush()
 
 end_time = time.perf_counter()
+
 
 # 8. Display results
 if remaining == 0:
