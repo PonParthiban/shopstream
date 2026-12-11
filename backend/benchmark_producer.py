@@ -11,7 +11,7 @@ config = {
 
 producer = Producer(config)
 
-TOTAL_MESSAGES = 1000
+TOTAL_MESSAGES = 10000
 delivered = 0
 failed = 0
 
