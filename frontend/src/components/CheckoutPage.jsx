@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { submitCartOrders } from '../services/ordersApi'
 import { formatINR } from '../utils/formatters'
+import { resolveProductImage } from '../utils/productMedia'
 import {
   ArrowLeftIcon,
   BoltIcon,
+  CartIcon,
   MinusIcon,
   PlusIcon,
   ShieldCheckIcon,
   TrashIcon,
 } from './Icons'
+import Button from './ui/Button'
+import StateCard from './ui/StateCard'
 
 const INITIAL_FORM = {
   fullName: '',
@@ -24,7 +28,7 @@ const INITIAL_FORM = {
 const PAYMENT_OPTIONS = [
   { id: 'upi', label: 'UPI / Instant Pay', hint: 'GPay, PhonePe, BHIM' },
   { id: 'card', label: 'Credit / Debit Card', hint: 'Visa, Mastercard, RuPay' },
-  { id: 'cod', label: 'Cash on Delivery', hint: 'Pay upon arrival' },
+  { id: 'cod', label: 'Cash on Delivery', hint: 'Pay upon delivery' },
 ]
 
 function validateForm(values) {
@@ -43,6 +47,14 @@ function validateForm(values) {
     errors.postalCode = 'Enter a valid 5 or 6 digit PIN code'
   }
   return errors
+}
+
+function inputClasses(hasError) {
+  return `mt-1.5 h-10 w-full rounded-[var(--radius-md)] border bg-[var(--bg-surface)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition focus:outline-none focus:ring-2 ${
+    hasError
+      ? 'border-rose-500/70 focus:border-rose-400 focus:ring-rose-500/15'
+      : 'border-[var(--border-default)] focus:border-[var(--accent-primary)] focus:ring-[var(--accent-soft)]'
+  }`
 }
 
 export default function CheckoutPage({
@@ -106,7 +118,7 @@ export default function CheckoutPage({
         setPartialOrders(confirmedOrders)
         onPartialOrderSuccess?.(confirmedOrders.map((order) => order.product_id))
         setSubmitError(
-          `${confirmedOrders.length} item(s) were ordered, but ${failedItems.length} item(s) could not be placed. Review the errors below before retrying.`
+          `${confirmedOrders.length} item(s) succeeded, but ${failedItems.length} item(s) could not be placed. Review the itemized results below before retrying.`
         )
       } else {
         onRefreshProducts?.()
@@ -130,83 +142,76 @@ export default function CheckoutPage({
 
   if (items.length === 0) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6 text-center">
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 shadow-sm">
-          <p className="text-4xl" aria-hidden="true">
-            🛒
-          </p>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">
-            Your cart is empty
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Add at least one item to your cart before proceeding to checkout.
-          </p>
-          <button
-            type="button"
-            onClick={onBackToStore}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-          >
-            <ArrowLeftIcon className="h-4 w-4" />
-            <span>Back to Storefront</span>
-          </button>
-        </div>
+      <main className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
+        <StateCard
+          icon={<CartIcon className="h-6 w-6" />}
+          title="Your cart is empty"
+          description="Add at least one item from the catalog before proceeding to checkout."
+          actionLabel="Back to Storefront"
+          onAction={onBackToStore}
+        />
       </main>
     )
   }
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-      {/* Top Bar */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <button
-            type="button"
-            onClick={onBackToStore}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-          >
-            <ArrowLeftIcon className="h-4 w-4" />
-            <span>Continue Shopping</span>
-          </button>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Checkout
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Complete your shipping details to place your order with ShopStream.
-          </p>
-        </div>
+      <div className="mb-8">
+        <button
+          type="button"
+          onClick={onBackToStore}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-highlight)] hover:underline"
+        >
+          <ArrowLeftIcon className="h-3.5 w-3.5" />
+          <span>Continue Shopping</span>
+        </button>
+        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+          Checkout
+        </h1>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          Each line item submits an individual order to FastAPI for atomic stock
+          deduction and outbox event creation.
+        </p>
       </div>
 
       {submitError && (
         <div
           role="alert"
-          className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800"
+          className="mb-6 rounded-[var(--radius-lg)] border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-sm text-rose-200"
         >
-          <p className="font-semibold">
+          <p className="font-semibold text-rose-100">
             {partialOrders.length > 0
-              ? 'Partial Order Placed — Action Needed'
+              ? 'Partial Order Placed — Review Remaining Items'
               : 'Order Submission Failed'}
           </p>
-          <p className="mt-1">{submitError}</p>
+          <p className="mt-1 text-rose-200">{submitError}</p>
 
           {failedDetails.length > 0 && (
-            <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs text-rose-700">
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-rose-300">
               {failedDetails.map((failure) => (
                 <li key={failure.item.id}>
-                  <span className="font-semibold">{failure.item.name}</span> (Qty:{' '}
-                  {failure.item.quantity}): {failure.error}
+                  <span className="font-semibold text-rose-100">
+                    {failure.item.name}
+                  </span>{' '}
+                  (Qty: {failure.item.quantity}): {failure.error}
                 </li>
               ))}
             </ul>
           )}
 
           {partialOrders.length > 0 && (
-            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
-              <p className="font-semibold">Already placed and removed from cart:</p>
-              <ul className="mt-1 space-y-0.5">
+            <div className="mt-3 rounded-[var(--radius-md)] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+              <p className="font-semibold text-emerald-100">
+                Confirmed orders (already created and removed from cart):
+              </p>
+              <ul className="mt-1.5 space-y-1">
                 {partialOrders.map((order) => (
                   <li key={order.order_id}>
-                    <span className="font-mono font-bold">{order.order_id}</span> —{' '}
-                    {order.product} (Qty: {order.quantity}, Status: {order.status})
+                    <span className="font-mono font-bold text-emerald-300">
+                      {order.order_id}
+                    </span>{' '}
+                    — {order.product} (Qty: {order.quantity}, Status:{' '}
+                    {order.status})
                   </li>
                 ))}
               </ul>
@@ -216,24 +221,23 @@ export default function CheckoutPage({
       )}
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Left: Shipping & Payment Form */}
+        {/* Shipping & Payment Form */}
         <form
           id="checkout-form"
           onSubmit={handleSubmit}
           noValidate
           className="space-y-6 lg:col-span-7"
         >
-          {/* Contact & Delivery */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900">
-              1. Contact &amp; Shipping Information
+          <section className="rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              1. Contact &amp; Shipping Details
             </h2>
 
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label
                   htmlFor="fullName"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                 >
                   Full Name
                 </label>
@@ -243,21 +247,17 @@ export default function CheckoutPage({
                   value={form.fullName}
                   onChange={(e) => handleFieldChange('fullName', e.target.value)}
                   placeholder="Aarav Sharma"
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                    errors.fullName
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                      : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                  }`}
+                  className={inputClasses(Boolean(errors.fullName))}
                 />
                 {errors.fullName && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.fullName}</p>
+                  <p className="mt-1 text-xs text-rose-400">{errors.fullName}</p>
                 )}
               </div>
 
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                 >
                   Email Address
                 </label>
@@ -267,21 +267,17 @@ export default function CheckoutPage({
                   value={form.email}
                   onChange={(e) => handleFieldChange('email', e.target.value)}
                   placeholder="aarav@example.com"
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                    errors.email
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                      : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                  }`}
+                  className={inputClasses(Boolean(errors.email))}
                 />
                 {errors.email && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.email}</p>
+                  <p className="mt-1 text-xs text-rose-400">{errors.email}</p>
                 )}
               </div>
 
               <div>
                 <label
                   htmlFor="phone"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                 >
                   Phone Number
                 </label>
@@ -291,21 +287,17 @@ export default function CheckoutPage({
                   value={form.phone}
                   onChange={(e) => handleFieldChange('phone', e.target.value)}
                   placeholder="+91 98765 43210"
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                    errors.phone
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                      : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                  }`}
+                  className={inputClasses(Boolean(errors.phone))}
                 />
                 {errors.phone && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.phone}</p>
+                  <p className="mt-1 text-xs text-rose-400">{errors.phone}</p>
                 )}
               </div>
 
               <div className="sm:col-span-2">
                 <label
                   htmlFor="address"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                 >
                   Street Address
                 </label>
@@ -315,21 +307,17 @@ export default function CheckoutPage({
                   value={form.address}
                   onChange={(e) => handleFieldChange('address', e.target.value)}
                   placeholder="42 MG Road, Indiranagar"
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                    errors.address
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                      : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                  }`}
+                  className={inputClasses(Boolean(errors.address))}
                 />
                 {errors.address && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.address}</p>
+                  <p className="mt-1 text-xs text-rose-400">{errors.address}</p>
                 )}
               </div>
 
               <div>
                 <label
                   htmlFor="city"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                 >
                   City
                 </label>
@@ -339,14 +327,10 @@ export default function CheckoutPage({
                   value={form.city}
                   onChange={(e) => handleFieldChange('city', e.target.value)}
                   placeholder="Bengaluru"
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                    errors.city
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                      : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                  }`}
+                  className={inputClasses(Boolean(errors.city))}
                 />
                 {errors.city && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.city}</p>
+                  <p className="mt-1 text-xs text-rose-400">{errors.city}</p>
                 )}
               </div>
 
@@ -354,7 +338,7 @@ export default function CheckoutPage({
                 <div>
                   <label
                     htmlFor="state"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                   >
                     State
                   </label>
@@ -364,21 +348,17 @@ export default function CheckoutPage({
                     value={form.state}
                     onChange={(e) => handleFieldChange('state', e.target.value)}
                     placeholder="Karnataka"
-                    className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                      errors.state
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                        : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                    }`}
+                    className={inputClasses(Boolean(errors.state))}
                   />
                   {errors.state && (
-                    <p className="mt-1 text-xs text-rose-600">{errors.state}</p>
+                    <p className="mt-1 text-xs text-rose-400">{errors.state}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="postalCode"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
                   >
                     PIN Code
                   </label>
@@ -390,14 +370,10 @@ export default function CheckoutPage({
                       handleFieldChange('postalCode', e.target.value)
                     }
                     placeholder="560038"
-                    className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-4 ${
-                      errors.postalCode
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-                        : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
-                    }`}
+                    className={inputClasses(Boolean(errors.postalCode))}
                   />
                   {errors.postalCode && (
-                    <p className="mt-1 text-xs text-rose-600">
+                    <p className="mt-1 text-xs text-rose-400">
                       {errors.postalCode}
                     </p>
                   )}
@@ -406,9 +382,8 @@ export default function CheckoutPage({
             </div>
           </section>
 
-          {/* Payment Method */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900">
+          <section className="rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
               2. Payment Method
             </h2>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -419,16 +394,16 @@ export default function CheckoutPage({
                     key={option.id}
                     type="button"
                     onClick={() => handleFieldChange('paymentMethod', option.id)}
-                    className={`rounded-xl border p-3.5 text-left transition ${
+                    className={`rounded-[var(--radius-md)] border p-3.5 text-left transition ${
                       selected
-                        ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-default)]'
                     }`}
                   >
-                    <div className="text-sm font-semibold text-slate-900">
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
                       {option.label}
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
+                    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {option.hint}
                     </div>
                   </button>
@@ -438,117 +413,127 @@ export default function CheckoutPage({
           </section>
         </form>
 
-        {/* Right: Order Summary */}
+        {/* Order Summary Sidebar */}
         <aside className="lg:col-span-5">
-          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900">
-              Order Summary ({summary.itemCount} items)
+          <div className="sticky top-24 rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 shadow-[var(--shadow-card)]">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Order Summary{' '}
+              <span className="text-sm font-medium text-[var(--text-muted)] tabular-nums">
+                ({summary.itemCount} items)
+              </span>
             </h2>
 
-            <ul className="mt-4 divide-y divide-slate-100">
-              {items.map((item) => (
-                <li key={item.id} className="flex items-center gap-3.5 py-3.5">
-                  <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.gradient || 'from-slate-100 to-slate-200'} text-2xl`}
-                  >
-                    {item.icon}
-                  </div>
+            <ul className="mt-4 divide-y divide-[var(--border-subtle)]">
+              {items.map((item) => {
+                const hasStock = typeof item.stock === 'number'
+                const atStockLimit = hasStock && item.quantity >= item.stock
 
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatINR(item.price)} each
-                    </p>
-                    {typeof item.stock === 'number' &&
-                      item.quantity > item.stock && (
-                        <p className="mt-0.5 text-xs font-medium text-amber-700">
+                return (
+                  <li key={item.id} className="flex items-center gap-3.5 py-3.5">
+                    <div className="h-12 w-14 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[#111318]">
+                      <img
+                        src={resolveProductImage(item)}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                        {formatINR(item.price)} each
+                      </p>
+                      {hasStock && item.quantity > item.stock && (
+                        <p className="mt-0.5 text-xs font-medium text-amber-400">
                           {item.stock === 0
                             ? 'Out of stock'
                             : `Only ${item.stock} left in stock`}
                         </p>
                       )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => onDecrement(item.id)}
-                        disabled={isSubmitting}
-                        aria-label={`Decrease quantity of ${item.name}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-slate-700 hover:bg-white disabled:opacity-50"
-                      >
-                        <MinusIcon className="h-3 w-3" />
-                      </button>
-                      <span className="min-w-[22px] text-center text-xs font-bold text-slate-900">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onIncrement(item.id)}
-                        disabled={isSubmitting}
-                        aria-label={`Increase quantity of ${item.name}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-slate-700 hover:bg-white disabled:opacity-50"
-                      >
-                        <PlusIcon className="h-3 w-3" />
-                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onRemove(item.id)}
-                      disabled={isSubmitting}
-                      aria-label={`Remove ${item.name}`}
-                      className="rounded p-1 text-slate-400 hover:text-rose-600 disabled:opacity-50"
-                    >
-                      <TrashIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => onDecrement(item.id)}
+                          disabled={isSubmitting}
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                        >
+                          <MinusIcon className="h-3 w-3" />
+                        </button>
+                        <span className="min-w-[22px] text-center text-xs font-bold text-[var(--text-primary)] tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onIncrement(item.id)}
+                          disabled={isSubmitting || atStockLimit}
+                          aria-label={`Increase quantity of ${item.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                        >
+                          <PlusIcon className="h-3 w-3" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemove(item.id)}
+                        disabled={isSubmitting}
+                        aria-label={`Remove ${item.name}`}
+                        className="rounded p-1 text-[var(--text-muted)] hover:text-rose-400 disabled:opacity-40"
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
 
-            <dl className="mt-4 space-y-2.5 border-t border-slate-200 pt-4 text-sm">
-              <div className="flex justify-between text-slate-600">
+            <dl className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-4 text-sm">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <dt>Subtotal</dt>
-                <dd className="font-medium text-slate-900">
+                <dd className="font-medium text-[var(--text-primary)] tabular-nums">
                   {formatINR(summary.subtotal)}
                 </dd>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <dt>Shipping</dt>
-                <dd className="font-medium text-slate-900">
+                <dd className="font-medium text-[var(--text-primary)] tabular-nums">
                   {summary.shipping === 0 ? (
-                    <span className="font-semibold text-emerald-600">Free</span>
+                    <span className="font-semibold text-emerald-400">Free</span>
                   ) : (
                     formatINR(summary.shipping)
                   )}
                 </dd>
               </div>
-              <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold text-slate-900">
+              <div className="flex justify-between border-t border-[var(--border-subtle)] pt-3 text-base font-extrabold text-[var(--text-primary)]">
                 <dt>Total Payable</dt>
-                <dd>{formatINR(summary.total)}</dd>
+                <dd className="tabular-nums">{formatINR(summary.total)}</dd>
               </div>
             </dl>
 
-            <button
+            <Button
               type="submit"
               form="checkout-form"
+              size="lg"
               disabled={isSubmitting}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-400"
+              className="mt-6 w-full"
             >
               <BoltIcon className="h-4 w-4" />
               <span>
                 {isSubmitting
-                  ? 'Placing Order...'
+                  ? 'Placing Orders...'
                   : `Place Order · ${formatINR(summary.total)}`}
               </span>
-            </button>
+            </Button>
 
-            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-500">
-              <ShieldCheckIcon className="h-4 w-4 text-emerald-600" />
+            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+              <ShieldCheckIcon className="h-4 w-4 text-emerald-400" />
               <span>Saved transactionally via FastAPI &amp; PostgreSQL Outbox</span>
             </div>
           </div>

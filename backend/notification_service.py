@@ -89,12 +89,13 @@ def process_notification(event, db):
     print("Total: ₹", total)
     print("========================================\n")
 
-    # Save notification record
+    # Save notification record (unread by default)
     notification = NotificationLog(
         event_id=event_id,
         order_id=order_id,
         notification_type=event_type,
-        status="sent"
+        status="sent",
+        is_read=False
     )
 
     db.add(notification)

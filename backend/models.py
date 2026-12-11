@@ -2,13 +2,15 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    Boolean,
     Column,
     Integer,
     String,
     Float,
     ForeignKey,
     JSON,
-    DateTime
+    DateTime,
+    text,
 )
 
 from database import Base
@@ -111,6 +113,18 @@ class NotificationLog(Base):
         String(30),
         default="sent",
         nullable=False
+    )
+
+    is_read = Column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False
+    )
+
+    read_at = Column(
+        DateTime(timezone=True),
+        nullable=True
     )
 
     created_at = Column(

@@ -1,10 +1,14 @@
 import { formatINR, formatTimestamp } from '../utils/formatters'
+import { resolveProductImage } from '../utils/productMedia'
 import {
   ArrowRightIcon,
   BoltIcon,
   CheckCircleIcon,
+  ReceiptIcon,
   TruckIcon,
 } from './Icons'
+import Badge from './ui/Badge'
+import Button from './ui/Button'
 
 const PAYMENT_LABELS = {
   upi: 'UPI / Instant Pay',
@@ -15,6 +19,7 @@ const PAYMENT_LABELS = {
 export default function OrderConfirmationPage({
   confirmation,
   onContinueShopping,
+  onViewOrderHistory,
 }) {
   if (!confirmation) return null
 
@@ -22,88 +27,92 @@ export default function OrderConfirmationPage({
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-      {/* Success Banner */}
-      <div className="overflow-hidden rounded-3xl border border-emerald-200 bg-white shadow-sm">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-8 text-white sm:px-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]">
+        {/* Confirmation Header */}
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-7 sm:px-8">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-sm">
-                <CheckCircleIcon className="h-7 w-7 text-white" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+                <CheckCircleIcon className="h-6 w-6" />
               </div>
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold">
-                  <BoltIcon className="h-3.5 w-3.5" />
-                  Order Saved
-                </span>
-                <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
-                  Thank you, {customer.fullName}!
+                <Badge variant="success">
+                  <BoltIcon className="h-3 w-3" />
+                  <span>Confirmed in PostgreSQL</span>
+                </Badge>
+                <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                  Thank you, {customer.fullName}
                 </h1>
-                <p className="mt-1 text-sm text-emerald-50">
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
                   {orders.length === 1
-                    ? 'Your order has been saved in PostgreSQL and queued in the outbox for processing.'
-                    : `All ${orders.length} line-item orders have been saved in PostgreSQL and queued in the outbox for processing.`}
+                    ? 'Your order has been persisted and queued in the transactional outbox.'
+                    : `All ${orders.length} line-item orders have been persisted and queued in the transactional outbox.`}
                 </p>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white/10 px-4 py-3 text-left sm:text-right">
-              <div className="text-xs font-medium text-emerald-100">
+            <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-5 py-3.5 text-left sm:text-right">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Total Amount
               </div>
-              <div className="text-2xl font-extrabold">
+              <div className="mt-0.5 text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">
                 {formatINR(totals.total)}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Shipping & Payment Details */}
-        <div className="grid gap-6 border-b border-slate-200 bg-slate-50/70 px-6 py-6 sm:grid-cols-2 sm:px-8">
+        {/* Shipping & Payment Summary */}
+        <div className="grid gap-6 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 px-6 py-6 sm:grid-cols-2 sm:px-8">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Delivery Address
             </h2>
-            <p className="mt-2 text-sm font-semibold text-slate-900">
+            <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
               {customer.fullName}
             </p>
-            <p className="mt-0.5 text-sm text-slate-600">{customer.address}</p>
-            <p className="text-sm text-slate-600">
+            <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
+              {customer.address}
+            </p>
+            <p className="text-sm text-[var(--text-secondary)]">
               {customer.city}, {customer.state} - {customer.postalCode}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               {customer.email} · {customer.phone}
             </p>
           </div>
 
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Fulfillment &amp; Payment
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Payment &amp; Shipping
             </h2>
-            <div className="mt-2 space-y-1.5 text-sm text-slate-700">
+            <div className="mt-2 space-y-1.5 text-sm text-[var(--text-secondary)]">
               <p>
-                <span className="font-medium text-slate-500">Method: </span>
-                <span className="font-semibold text-slate-900">
+                <span className="text-[var(--text-muted)]">Method: </span>
+                <span className="font-semibold text-[var(--text-primary)]">
                   {PAYMENT_LABELS[customer.paymentMethod] || customer.paymentMethod}
                 </span>
               </p>
               <p>
-                <span className="font-medium text-slate-500">Shipping: </span>
-                <span className="font-semibold text-slate-900">
-                  {totals.shipping === 0 ? 'Free Express' : formatINR(totals.shipping)}
+                <span className="text-[var(--text-muted)]">Shipping: </span>
+                <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                  {totals.shipping === 0
+                    ? 'Free Express'
+                    : formatINR(totals.shipping)}
                 </span>
               </p>
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 pt-1">
+              <p className="inline-flex items-center gap-1.5 pt-1 text-xs font-medium text-emerald-400">
                 <TruckIcon className="h-4 w-4" />
-                <span>Estimated dispatch within 24 hours</span>
+                <span>Order events dispatched to Kafka outbox</span>
               </p>
             </div>
           </div>
         </div>
 
-        {/* Confirmed Orders */}
+        {/* Confirmed Backend Orders */}
         <div className="px-6 py-6 sm:px-8">
-          <h2 className="text-base font-bold text-slate-900">
-            Order Details ({orders.length})
+          <h2 className="text-base font-bold text-[var(--text-primary)]">
+            Backend Order Receipts ({orders.length})
           </h2>
 
           <ul className="mt-4 space-y-3">
@@ -118,47 +127,53 @@ export default function OrderConfirmationPage({
               return (
                 <li
                   key={order.order_id || order.event_id}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-2xl">
-                      {order.icon || '📦'}
+                    <div className="h-14 w-16 shrink-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[#111318]">
+                      <img
+                        src={resolveProductImage({
+                          name: order.product,
+                          category: order.category,
+                        })}
+                        alt={order.product}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                        <span className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--accent-highlight)]">
                           {order.order_id}
                         </span>
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-[var(--text-primary)]">
                           {order.product}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
                         Qty:{' '}
-                        <strong className="text-slate-700">
+                        <strong className="text-[var(--text-primary)]">
                           {order.quantity}
                         </strong>{' '}
-                        × {formatINR(unitPrice)} · Placed{' '}
-                        {formatTimestamp(order.created_at)}
+                        × {formatINR(unitPrice)} · {formatTimestamp(order.created_at)}
                       </p>
-                      <p className="mt-1 font-mono text-[11px] text-slate-400 break-all">
+                      <p className="mt-1 break-all font-mono text-[11px] text-[var(--text-muted)]">
                         event_id: {order.event_id}
                       </p>
                     </div>
                   </div>
 
-                  <div className="text-left sm:text-right shrink-0">
-                    <div className="text-base font-extrabold text-slate-900">
+                  <div className="shrink-0 text-left sm:text-right">
+                    <div className="text-base font-extrabold text-[var(--text-primary)] tabular-nums">
                       {formatINR(order.total)}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:justify-end">
-                      <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold capitalize text-emerald-700">
-                        Status: {order.status || 'processed'}
-                      </span>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:justify-end">
+                      <Badge variant="success" className="capitalize">
+                        {order.status || 'processed'}
+                      </Badge>
                       {order.event_status && (
-                        <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+                        <Badge variant="neutral" className="capitalize">
                           Outbox: {order.event_status}
-                        </span>
+                        </Badge>
                       )}
                     </div>
                   </div>
@@ -167,19 +182,20 @@ export default function OrderConfirmationPage({
             })}
           </ul>
 
-          {/* Action */}
-          <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-slate-100 pt-6 sm:flex-row">
-            <p className="text-xs text-slate-500">
-              Keep your Order IDs above for tracking and support.
+          <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-6 sm:flex-row">
+            <p className="text-xs text-[var(--text-muted)]">
+              Use your Order IDs above to inspect live status in Order History.
             </p>
-            <button
-              type="button"
-              onClick={onContinueShopping}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-            >
-              <span>Continue Shopping</span>
-              <ArrowRightIcon className="h-4 w-4" />
-            </button>
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
+              <Button variant="secondary" onClick={onViewOrderHistory}>
+                <ReceiptIcon className="h-4 w-4" />
+                <span>View Order History</span>
+              </Button>
+              <Button onClick={onContinueShopping}>
+                <span>Continue Shopping</span>
+                <ArrowRightIcon className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>

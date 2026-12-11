@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { formatINR } from '../utils/formatters'
+import { resolveProductImage } from '../utils/productMedia'
 import {
   ArrowRightIcon,
   CartIcon,
@@ -9,6 +10,7 @@ import {
   TrashIcon,
   TruckIcon,
 } from './Icons'
+import Button from './ui/Button'
 
 export default function CartDrawer({
   isOpen,
@@ -20,8 +22,8 @@ export default function CartDrawer({
   onRemove,
   onClearCart,
   onCheckout,
+  onSelectProduct,
 }) {
-  // Close drawer on Escape key
   useEffect(() => {
     if (!isOpen) return
 
@@ -51,18 +53,21 @@ export default function CartDrawer({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
       {/* Drawer Panel */}
-      <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+      <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-drawer)]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <CartIcon className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Your Cart ({summary.itemCount})
+            <CartIcon className="h-5 w-5 text-[var(--accent-highlight)]" />
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Shopping Cart{' '}
+              <span className="text-sm font-medium text-[var(--text-muted)] tabular-nums">
+                ({summary.itemCount})
+              </span>
             </h2>
           </div>
 
@@ -71,7 +76,7 @@ export default function CartDrawer({
               <button
                 type="button"
                 onClick={onClearCart}
-                className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-rose-600"
+                className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-surface)] hover:text-rose-400"
               >
                 Clear all
               </button>
@@ -80,38 +85,38 @@ export default function CartDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close cart"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-[var(--radius-sm)] p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
             >
               <CloseIcon className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Free Shipping Bar */}
+        {/* Free Shipping Progress */}
         {items.length > 0 && (
-          <div className="border-b border-slate-100 bg-slate-50 px-5 py-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
-              <TruckIcon className="h-4 w-4 shrink-0 text-indigo-600" />
+          <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-5 py-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+              <TruckIcon className="h-4 w-4 shrink-0 text-[var(--accent-highlight)]" />
               {summary.remainingForFreeShipping > 0 ? (
                 <span>
                   Add{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-[var(--text-primary)] tabular-nums">
                     {formatINR(summary.remainingForFreeShipping)}
                   </strong>{' '}
-                  more for free shipping
+                  more for free express shipping
                 </span>
               ) : (
-                <span className="text-emerald-700 font-semibold">
-                  You unlocked free express shipping!
+                <span className="font-semibold text-emerald-400">
+                  Free express shipping unlocked
                 </span>
               )}
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-canvas)]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   summary.remainingForFreeShipping === 0
                     ? 'bg-emerald-500'
-                    : 'bg-indigo-600'
+                    : 'bg-[var(--accent-primary)]'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
@@ -119,135 +124,157 @@ export default function CartDrawer({
           </div>
         )}
 
-        {/* Cart Items */}
+        {/* Items List */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {items.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center py-12">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl">
-                🛒
+            <div className="flex h-full flex-col items-center justify-center py-12 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
+                <CartIcon className="h-6 w-6" />
               </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">
+              <h3 className="mt-4 text-base font-bold text-[var(--text-primary)]">
                 Your cart is empty
               </h3>
-              <p className="mt-1 max-w-xs text-sm text-slate-500">
-                Explore our electronics and accessories to add items to your cart.
+              <p className="mt-1.5 max-w-xs text-sm text-[var(--text-secondary)]">
+                Browse laptops, peripherals, and electronics from the live
+                catalog to get started.
               </p>
-              <button
-                type="button"
-                onClick={onClose}
-                className="mt-6 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-              >
-                Browse Products
-              </button>
+              <Button className="mt-6" onClick={onClose}>
+                Browse Catalog
+              </Button>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <li key={item.id} className="flex gap-4 py-4">
-                  <div
-                    className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.gradient || 'from-slate-100 to-slate-200'} text-3xl`}
-                  >
-                    {item.icon}
-                  </div>
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {items.map((item) => {
+                const hasStock = typeof item.stock === 'number'
+                const exceedsStock = hasStock && item.quantity > item.stock
+                const atStockLimit = hasStock && item.quantity >= item.stock
 
-                  <div className="flex flex-1 flex-col">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          {item.name}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {formatINR(item.price)} each
-                        </p>
-                        {typeof item.stock === 'number' &&
-                          item.quantity > item.stock && (
-                            <p className="mt-1 text-xs font-medium text-amber-700">
+                return (
+                  <li key={item.id} className="flex gap-3.5 py-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onSelectProduct) {
+                          onClose()
+                          onSelectProduct(item)
+                        }
+                      }}
+                      className="h-16 w-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[#111318]"
+                    >
+                      <img
+                        src={resolveProductImage(item)}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+
+                    <div className="flex flex-1 flex-col min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onSelectProduct) {
+                                onClose()
+                                onSelectProduct(item)
+                              }
+                            }}
+                            className="truncate text-left text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent-highlight)] block w-full"
+                          >
+                            {item.name}
+                          </button>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
+                            {formatINR(item.price)} each
+                          </p>
+                          {exceedsStock && (
+                            <p className="mt-1 text-xs font-medium text-amber-400">
                               {item.stock === 0
                                 ? 'Currently out of stock'
                                 : `Only ${item.stock} available in stock`}
                             </p>
                           )}
-                      </div>
+                        </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onRemove(item.id)}
-                        aria-label={`Remove ${item.name} from cart`}
-                        className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between">
-                      {/* Quantity controls */}
-                      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                         <button
                           type="button"
-                          onClick={() => onDecrement(item.id)}
-                          aria-label={`Decrease quantity of ${item.name}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-700 transition hover:bg-white"
+                          onClick={() => onRemove(item.id)}
+                          aria-label={`Remove ${item.name} from cart`}
+                          className="rounded-[var(--radius-sm)] p-1 text-[var(--text-muted)] transition hover:bg-rose-500/15 hover:text-rose-400"
                         >
-                          <MinusIcon className="h-3.5 w-3.5" />
+                          <TrashIcon className="h-4 w-4" />
                         </button>
-                        <span className="min-w-[28px] text-center text-xs font-bold text-slate-900">
-                          {item.quantity}
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between">
+                        <div className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onDecrement(item.id)}
+                            aria-label={`Decrease quantity of ${item.name}`}
+                            className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                          >
+                            <MinusIcon className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="min-w-[28px] text-center text-xs font-bold text-[var(--text-primary)] tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={atStockLimit}
+                            onClick={() => onIncrement(item.id)}
+                            aria-label={`Increase quantity of ${item.name}`}
+                            className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                          >
+                            <PlusIcon className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                          {formatINR(item.price * item.quantity)}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => onIncrement(item.id)}
-                          aria-label={`Increase quantity of ${item.name}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-700 transition hover:bg-white"
-                        >
-                          <PlusIcon className="h-3.5 w-3.5" />
-                        </button>
                       </div>
-
-                      <span className="text-sm font-bold text-slate-900">
-                        {formatINR(item.price * item.quantity)}
-                      </span>
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>
 
-        {/* Summary & Checkout CTA */}
+        {/* Summary Footer */}
         {items.length > 0 && (
-          <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-5 py-4">
             <dl className="space-y-2 text-sm">
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <dt>Subtotal</dt>
-                <dd className="font-medium text-slate-900">
+                <dd className="font-medium text-[var(--text-primary)] tabular-nums">
                   {formatINR(summary.subtotal)}
                 </dd>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <dt>Shipping</dt>
-                <dd className="font-medium text-slate-900">
+                <dd className="font-medium text-[var(--text-primary)] tabular-nums">
                   {summary.shipping === 0 ? (
-                    <span className="text-emerald-600 font-semibold">Free</span>
+                    <span className="font-semibold text-emerald-400">Free</span>
                   ) : (
                     formatINR(summary.shipping)
                   )}
                 </dd>
               </div>
-              <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-bold text-slate-900">
+              <div className="flex justify-between border-t border-[var(--border-subtle)] pt-2.5 text-base font-bold text-[var(--text-primary)]">
                 <dt>Total</dt>
-                <dd>{formatINR(summary.total)}</dd>
+                <dd className="tabular-nums">{formatINR(summary.total)}</dd>
               </div>
             </dl>
 
-            <button
-              type="button"
+            <Button
+              size="lg"
               onClick={onCheckout}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99]"
+              className="mt-4 w-full"
             >
               <span>Proceed to Checkout</span>
               <ArrowRightIcon className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         )}
       </aside>

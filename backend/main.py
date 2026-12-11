@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import update
@@ -355,5 +355,170 @@ def update_order_status(
         "message": "Order status updated successfully",
         "order_id": order.order_id,
         "status": order.status
+    }
+
+
+# Notifications
+
+NOTIFICATION_TITLES = {
+    "order_placed": "Order Placed",
+    "order_processing": "Order Processing",
+    "order_shipped": "Order Shipped",
+    "order_delivered": "Order Delivered",
+    "order_cancelled": "Order Cancelled",
+}
+
+
+def format_inr_amount(amount: float) -> str:
+    if amount == int(amount):
+        return f"₹{int(amount):,}"
+    return f"₹{amount:,.2f}"
+
+
+def build_notification_copy(
+    notification_type: str,
+    order_id: str,
+    order: models.Order | None,
+) -> tuple[str, str]:
+    title = NOTIFICATION_TITLES.get(
+        notification_type,
+        notification_type.replace("_", " ").title(),
+    )
+
+    if order is not None:
+        amount_text = format_inr_amount(order.total)
+        messages = {
+            "order_placed": (
+                f"Order {order_id} for {order.quantity}× {order.product} "
+                f"({amount_text}) has been placed."
+            ),
+            "order_processing": (
+                f"Order {order_id} ({order.product}) is currently being processed."
+            ),
+            "order_shipped": (
+                f"Order {order_id} ({order.product}) has shipped."
+            ),
+            "order_delivered": (
+                f"Order {order_id} ({order.product}) has been delivered."
+            ),
+            "order_cancelled": (
+                f"Order {order_id} ({order.product}) has been cancelled."
+            ),
+        }
+        message = messages.get(
+            notification_type,
+            f"Update for order {order_id} ({order.product}).",
+        )
+        return title, message
+
+    fallback_messages = {
+        "order_placed": f"Order {order_id} has been placed.",
+        "order_processing": f"Order {order_id} is currently being processed.",
+        "order_shipped": f"Order {order_id} has shipped.",
+        "order_delivered": f"Order {order_id} has been delivered.",
+        "order_cancelled": f"Order {order_id} has been cancelled.",
+    }
+    return title, fallback_messages.get(
+        notification_type,
+        f"Update for order {order_id}.",
+    )
+
+
+def serialize_notification(
+    log: models.NotificationLog,
+    order: models.Order | None = None,
+) -> dict:
+    title, message = build_notification_copy(
+        log.notification_type,
+        log.order_id,
+        order,
+    )
+    return {
+        "id": log.id,
+        "event_id": log.event_id,
+        "order_id": log.order_id,
+        "notification_type": log.notification_type,
+        "title": title,
+        "message": message,
+        "status": log.status,
+        "is_read": bool(log.is_read),
+        "read_at": log.read_at.isoformat() if log.read_at else None,
+        "created_at": log.created_at.isoformat() if log.created_at else None,
+    }
+
+
+@app.get("/notifications")
+def get_notifications(
+    limit: int | None = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    query = db.query(models.NotificationLog).order_by(
+        models.NotificationLog.created_at.desc(),
+        models.NotificationLog.id.desc(),
+    )
+    if limit is not None:
+        query = query.limit(limit)
+
+    logs = query.all()
+    if not logs:
+        return []
+
+    order_ids = {log.order_id for log in logs if log.order_id}
+    orders = (
+        db.query(models.Order)
+        .filter(models.Order.order_id.in_(order_ids))
+        .all()
+        if order_ids
+        else []
+    )
+    orders_by_id = {order.order_id: order for order in orders}
+
+    return [
+        serialize_notification(log, orders_by_id.get(log.order_id))
+        for log in logs
+    ]
+
+
+@app.patch("/notifications/{notification_id}/read")
+def mark_notification_as_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+):
+    notification = db.query(models.NotificationLog).filter(
+        models.NotificationLog.id == notification_id
+    ).first()
+
+    if notification is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Notification not found",
+        )
+
+    if not notification.is_read or notification.read_at is None:
+        notification.is_read = True
+        notification.read_at = notification.read_at or datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(notification)
+
+    order = db.query(models.Order).filter(
+        models.Order.order_id == notification.order_id
+    ).first()
+
+    return serialize_notification(notification, order)
+
+
+@app.post("/notifications/read-all")
+def mark_all_notifications_as_read(db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    result = db.execute(
+        update(models.NotificationLog)
+        .where(models.NotificationLog.is_read.is_(False))
+        .values(is_read=True, read_at=now)
+    )
+    db.commit()
+
+    return {
+        "message": "All notifications marked as read",
+        "updated_count": result.rowcount or 0,
     }
 
